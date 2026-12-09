@@ -38,6 +38,23 @@ const GROUP_PARAMS: [&str; 7] = ["UU", "VV", "WW", "BASELINE", "DATE", "DATE", "
 /// The comment of the `GITLABEL` key of the primary header.
 const GITLABEL_COMMENT: &str = "git label of the program in SOFTWARE";
 
+/// The git commit this crate was built from, e.g. ` (git 1a2b3c4)` or ` (git
+/// 1a2b3c4, dirty)`, or nothing when it was not built from a git checkout
+/// (e.g. from crates.io, whose version names the source exactly). A crate
+/// that is pinned to a branch or revision shares its version with every
+/// other commit on that branch, so the version alone doesn't say which code
+/// wrote a file.
+fn git_suffix() -> String {
+    match (
+        crate::built_info::GIT_COMMIT_HASH_SHORT,
+        crate::built_info::GIT_DIRTY,
+    ) {
+        (Some(hash), Some(true)) => format!(" (git {hash}, dirty)"),
+        (Some(hash), _) => format!(" (git {hash})"),
+        (None, _) => String::new(),
+    }
+}
+
 /// From a `hifitime` [`Epoch`], get a formatted date string with the hours,
 /// minutes and seconds set to 0.
 fn get_truncated_date_string(epoch: Epoch) -> String {
@@ -508,9 +525,9 @@ impl UvfitsWriter {
         // the writer, the key is left for it to set with `with_git_label`,
         // and this crate's version goes in a comment instead.
         if application.is_some() {
-            fits_write_comment(fptr, &format!("Written with {marlu}"))?;
+            fits_write_comment(fptr, &format!("Written with {marlu}{}", git_suffix()))?;
         } else {
-            let marlu_label = format!("v{}", env!("CARGO_PKG_VERSION"));
+            let marlu_label = format!("v{}{}", env!("CARGO_PKG_VERSION"), git_suffix());
             fits_write_string(fptr, "GITLABEL", &marlu_label, Some(GITLABEL_COMMENT))?;
         }
 
@@ -3079,7 +3096,7 @@ mod tests {
     #[test]
     fn test_uvfits_gitlabel_is_the_writers() {
         let marlu = format!("{} v{}", env!("CARGO_PKG_NAME"), env!("CARGO_PKG_VERSION"));
-        let marlu_label = format!("v{}", env!("CARGO_PKG_VERSION"));
+        let marlu_label = format!("v{}{}", env!("CARGO_PKG_VERSION"), git_suffix());
         let app_history = History {
             application: Some("some_app v1.2.3"),
             cmd_line: Some("some_app --an-option"),
